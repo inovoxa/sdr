@@ -1,0 +1,100 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Campaign {
+  id          String   @id @default(cuid())
+  accountId   Int
+  userId      Int
+  name        String
+  filters     Json
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  leads       Lead[]
+
+  @@index([accountId])
+}
+
+model Lead {
+  id         String    @id @default(cuid())
+  campaignId String
+  cnpj       String
+  data       Json
+  score      Int       @default(0)
+  band       String    @default("cold")
+  stage      String    @default("new")
+  notes      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  campaign   Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  messages   Message[]
+
+  @@unique([campaignId, cnpj])
+  @@index([campaignId])
+  @@index([band])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  leadId    String
+  type      String
+  content   String
+  createdAt DateTime @default(now())
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  sessionId String   @unique
+  accountId Int
+  messages  Json     @default("[]")
+  filters   Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model LeadsMaster {
+  id                  String   @id @default(cuid())
+  cnpj                String   @unique
+  razaoSocial         String
+  nomeFantasia        String?
+  cnaeCode            String?
+  cnaeDesc            String?
+  porte               String?
+  dataAbertura        DateTime?
+  situacao            String   @default("ATIVA")
+  municipio           String?
+  uf                  String?
+  bairro              String?
+  logradouro          String?
+  telefone1           String?
+  telefone2           String?
+  emailComercial      String?
+  whatsappNumber      String?
+  whatsappConfirmed   Boolean  @default(false)
+  websiteUrl          String?
+  instagramHandle     String?
+  facebookPage        String?
+  googleMapsRating    Float?
+  googleMapsReviews   Int?
+  socioNome1          String?
+  socioQualificacao1  String?
+  funcionariosFaixa   String?
+  funcionariosCount   Int?
+  capitalSocial       Float?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([municipio, uf])
+  @@index([cnaeCode])
+  @@index([porte])
+}

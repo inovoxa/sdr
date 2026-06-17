@@ -1,0 +1,15 @@
+# Dependências e build
+node_modules/
+dist/
+build/
+
+# Logs e temporários
+*.log
+npm-debug.log*
+.DS_Store
+
+# Variáveis de ambiente / segredos
+.env
+.env.*
+*.pem
+*.key

@@ -95,10 +95,37 @@ export async function* streamIntakeMessage(
   }
 }
 
+// Dados do remetente (vêm da tela de Configurações). Todos opcionais: a
+// geração funciona mesmo sem perfil, só sai sem assinatura personalizada.
+export interface SenderProfile {
+  senderName?: string | null;
+  senderRole?: string | null;
+  senderPhone?: string | null;
+  senderEmail?: string | null;
+  companyName?: string | null;
+  companyWebsite?: string | null;
+  promptExtra?: string | null;
+}
+
+// Monta o bloco de assinatura a partir dos dados preenchidos (ignora vazios).
+function buildSignature(sender?: SenderProfile): string {
+  if (!sender) return '';
+  const lines: string[] = [];
+  if (sender.senderName) {
+    lines.push(sender.senderRole ? `${sender.senderName} — ${sender.senderRole}` : sender.senderName);
+  }
+  if (sender.companyName) lines.push(sender.companyName);
+  if (sender.senderPhone) lines.push(`Tel/WhatsApp: ${sender.senderPhone}`);
+  if (sender.senderEmail) lines.push(`E-mail: ${sender.senderEmail}`);
+  if (sender.companyWebsite) lines.push(sender.companyWebsite);
+  return lines.join('\n');
+}
+
 export async function generateMessage(
   type: 'email' | 'whatsapp' | 'call_script',
   leadData: Record<string, unknown>,
-  campaignContext: Record<string, unknown>
+  campaignContext: Record<string, unknown>,
+  sender?: SenderProfile
 ): Promise<string> {
   const typeInstructions = {
     email: `Escreva um email B2B de primeiro contato. Tom profissional mas próximo.
@@ -109,6 +136,23 @@ export async function generateMessage(
                    2 Objeções comuns com respostas → CTA. Tom consultivo.`,
   };
 
+  const signature = buildSignature(sender);
+  const senderBlock = signature
+    ? `\nREMETENTE (quem está enviando — use estes dados na assinatura/identificação, nunca invente outros):\n${signature}\n`
+    : '';
+
+  // Assinatura só faz sentido em email e whatsapp; no script de ligação o
+  // vendedor se apresenta falando, então pedimos pra usar o nome na abertura.
+  const signatureInstruction = signature
+    ? type === 'call_script'
+      ? '\nUse o nome do remetente na abertura da ligação.'
+      : '\nFinalize com uma assinatura usando EXATAMENTE os dados do REMETENTE acima.'
+    : '';
+
+  const extraInstruction = sender?.promptExtra
+    ? `\nINSTRUÇÕES PERSONALIZADAS (siga à risca):\n${sender.promptExtra}\n`
+    : '';
+
   const prompt = `
 Você é um SDR especialista em vendas B2B no Brasil.
 Use APENAS os dados fornecidos. Nunca invente informações.
@@ -118,8 +162,8 @@ ${JSON.stringify(leadData, null, 2)}
 
 PRODUTO/CONTEXTO:
 ${JSON.stringify(campaignContext, null, 2)}
-
-INSTRUÇÃO: ${typeInstructions[type]}
+${senderBlock}${extraInstruction}
+INSTRUÇÃO: ${typeInstructions[type]}${signatureInstruction}
 `;
 
   const response = await openai.chat.completions.create({

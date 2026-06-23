@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Trash2, Search, Target } from 'lucide-react';
-import { fetchCampaigns, deleteCampaign, searchLeads } from '../lib/api';
+import { fetchCampaigns, deleteCampaign, searchLeads, apiErrorMessage } from '../lib/api';
 import { useState } from 'react';
 
 export default function Campaigns() {
@@ -25,9 +25,10 @@ export default function Campaigns() {
       const result = await searchLeads(id);
       alert(`✅ ${result.total} leads encontrados (${result.hot} Hot)`);
       qc.invalidateQueries({ queryKey: ['campaigns'] });
+      qc.invalidateQueries({ queryKey: ['account'] }); // atualiza o uso no badge
       navigate(`/leads?campaign_id=${id}`);
-    } catch {
-      alert('Erro ao buscar leads');
+    } catch (err) {
+      alert(apiErrorMessage(err, 'Erro ao buscar leads'));
     } finally {
       setSearchingId(null);
     }

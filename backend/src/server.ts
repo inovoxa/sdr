@@ -9,6 +9,8 @@ import { campaignRoutes } from './routes/campaigns';
 import { leadRoutes } from './routes/leads';
 import { pipelineRoutes } from './routes/pipeline';
 import { messageRoutes } from './routes/messages';
+import { settingsRoutes } from './routes/settings';
+import { accountRoutes } from './routes/account';
 
 async function start() {
   const app = Fastify({
@@ -18,8 +20,15 @@ async function start() {
     bodyLimit: 10485760,
   });
 
+  // CORS por allowlist: CORS_ORIGIN aceita lista separada por vírgula
+  // (ex.: "https://sdr.inovoxa.com.br,https://crm.inovoxa.com.br").
+  // "*" continua válido p/ dev, mas evite em produção.
+  const corsOrigins = (process.env.CORS_ORIGIN || '*')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
   await app.register(cors, {
-    origin: process.env.CORS_ORIGIN || '*',
+    origin: corsOrigins.includes('*') ? true : corsOrigins,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
@@ -41,6 +50,8 @@ async function start() {
   await app.register(leadRoutes);
   await app.register(pipelineRoutes);
   await app.register(messageRoutes);
+  await app.register(settingsRoutes);
+  await app.register(accountRoutes);
 
   const port = parseInt(process.env.PORT || '3000');
 

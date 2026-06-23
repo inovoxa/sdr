@@ -1,5 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { authMiddleware } from '../auth/middleware';
+import { quotaMiddleware } from '../auth/quota';
+import { incrementUsage } from '../services/account';
 import { prisma } from '../db';
 import { calculateScore } from '../services/scoring';
 import { searchCompanies, cnpjSourceEnabled, IcpFilters } from '../services/cnpjSource';
@@ -12,7 +14,7 @@ const ENRICH_LIMIT = parseInt(process.env.SEARCH_ENRICH_LIMIT || '20');
 export async function leadRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>(
     '/api/campaigns/:id/search',
-    { preHandler: authMiddleware as any },
+    { preHandler: [authMiddleware, quotaMiddleware('searches')] as any },
     async (req: any, reply: any) => {
       const { account_id } = req.chatwootUser;
       const campaign = await prisma.campaign.findFirst({
@@ -115,6 +117,10 @@ export async function leadRoutes(app: FastifyInstance) {
           })
         )
       );
+
+      // Consome cota: 1 busca + os leads efetivamente persistidos no mês.
+      await incrementUsage(account_id, 'searches');
+      if (scored.length > 0) await incrementUsage(account_id, 'leadsCreated', scored.length);
 
       return {
         ok: true,

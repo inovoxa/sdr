@@ -8,6 +8,35 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Camada SaaS: 1 linha por conta do Chatwoot (= tenant). Guarda plano, status e
+// os limites vigentes (snapshot do plano, p/ não depender de tabela de planos).
+// Provisionada de forma lazy no 1o acesso (ensureAccount) em plano "trial".
+model Account {
+  accountId          Int       @id // = Chatwoot account_id
+  plan               String    @default("trial") // trial | starter | pro
+  status             String    @default("active") // active | suspended | canceled
+  trialEndsAt        DateTime?
+  maxCampaigns       Int       @default(1)
+  maxLeadsMonth      Int       @default(200)
+  maxAiMessagesMonth Int       @default(100)
+  maxSearchesMonth   Int       @default(20)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+// Contadores de uso por conta e por mês (period = "YYYY-MM"). Reseta naturalmente
+// virando o mês (nova linha). Base p/ enforcement de cota e futura cobrança.
+model UsageCounter {
+  accountId    Int
+  period       String // "2026-06"
+  aiMessages   Int    @default(0)
+  searches     Int    @default(0)
+  leadsCreated Int    @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@id([accountId, period])
+}
+
 model Campaign {
   id          String   @id @default(cuid())
   accountId   Int
@@ -60,6 +89,20 @@ model Conversation {
   filters   Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model Settings {
+  id             String   @id @default(cuid())
+  accountId      Int      @unique
+  senderName     String?
+  senderRole     String?
+  senderPhone    String?
+  senderEmail    String?
+  companyName    String?
+  companyWebsite String?
+  promptExtra    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 
 model LeadsMaster {

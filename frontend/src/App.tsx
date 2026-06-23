@@ -7,6 +7,7 @@ import Intake from './pages/Intake';
 import Campaigns from './pages/Campaigns';
 import Leads from './pages/Leads';
 import LeadCard from './pages/LeadCard';
+import Settings from './pages/Settings';
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   return isAuthenticated() ? <>{children}</> : <Navigate to="/login" replace />;
@@ -30,6 +31,7 @@ export default function App() {
           <Route path="nova-campanha" element={<Intake />} />
           <Route path="leads" element={<Leads />} />
           <Route path="leads/:id" element={<LeadCard />} />
+          <Route path="configuracoes" element={<Settings />} />
         </Route>
       </Routes>
     </BrowserRouter>

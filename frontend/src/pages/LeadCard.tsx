@@ -4,7 +4,8 @@ import {
   ArrowLeft, Flame, Thermometer, Snowflake, Phone, Mail,
   Globe, Instagram, Star, MessageSquare, Send, ChevronRight,
 } from 'lucide-react';
-import { fetchLead, updateStage, generateMessage, pushToChatwoot } from '../lib/api';
+import { fetchLead, updateStage, generateMessage, pushToChatwoot, fetchSettings, apiErrorMessage } from '../lib/api';
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 
 const STAGES = [
@@ -41,6 +42,10 @@ export default function LeadCard() {
     enabled: !!id,
   });
 
+  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  // Perfil "vazio" = ainda não salvo (sugestão do Chatwoot) ou sem nome/empresa.
+  const profileIncomplete = !settings || settings._suggested || (!settings.senderName && !settings.companyName);
+
   const stageMut = useMutation({
     mutationFn: ({ stage }: { stage: string }) => updateStage(id!, stage),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['lead', id] }),
@@ -51,8 +56,9 @@ export default function LeadCard() {
     try {
       await generateMessage(id!, type);
       qc.invalidateQueries({ queryKey: ['lead', id] });
-    } catch {
-      alert('Erro ao gerar mensagem');
+      qc.invalidateQueries({ queryKey: ['account'] }); // atualiza o uso no badge
+    } catch (err) {
+      alert(apiErrorMessage(err, 'Erro ao gerar mensagem'));
     } finally {
       setGeneratingType(null);
     }
@@ -201,6 +207,16 @@ export default function LeadCard() {
                 Mensagens com IA
               </h3>
             </div>
+
+            {profileIncomplete && (
+              <div className="mb-4 text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 dark:bg-amber-500/10 dark:border-amber-500/20 dark:text-amber-400">
+                As mensagens vão sair sem assinatura.{' '}
+                <Link to="/configuracoes" className="font-medium underline">
+                  Preencha seu perfil em Configurações
+                </Link>{' '}
+                para personalizar.
+              </div>
+            )}
 
             <div className="flex gap-2 mb-4">
               {MSG_TYPES.map(({ value, label }) => (

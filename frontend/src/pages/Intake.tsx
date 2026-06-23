@@ -80,6 +80,15 @@ export default function Intake() {
           });
         }
         if (data.session_id) setSessionId(data.session_id);
+        // Erro vindo do backend (ex.: limite de campanhas do plano atingido).
+        if (data.error) {
+          assistantContent += `${assistantContent ? '\n\n' : ''}⚠️ ${data.error}`;
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = { role: 'assistant', content: assistantContent };
+            return updated;
+          });
+        }
         if (data.done && data.campaign_id) {
           setCampaignId(data.campaign_id);
           setDone(true);

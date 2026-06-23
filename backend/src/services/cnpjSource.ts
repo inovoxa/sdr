@@ -268,17 +268,63 @@ function segmentToCnae(segments: string[] | undefined): string[] {
   return [...out];
 }
 
+// Porte: o ICP usa siglas (ME/EPP/DEMAIS); a API filtra por id numérico.
+const SIZE_ACRONYM_ID: Record<string, string> = { ME: '1', EPP: '3', DEMAIS: '5' };
+
+// A API do CNPJá filtra CNAE por mainActivity.id.in com IGUALDADE EXATA do código
+// de subclasse (7 dígitos, como inteiro — sem zero à esquerda nem máscara).
+// Prefixos do dicionário (ex.: '86', '6911') não casam em igualdade exata, então
+// só enviamos códigos completos; segmentos sem código completo ficam sem filtro de
+// CNAE (a busca usa só UF/município) e o scoring por cnaeDesc faz o ranqueamento.
+function fullCnaeIds(codes: string[]): string[] {
+  return codes
+    .map((c) => c.replace(/\D/g, ''))
+    .filter((c) => c.length === 7)
+    .map((c) => String(parseInt(c, 10)));
+}
+
+// Resolve nome de cidade -> código IBGE (7 dígitos) via API pública do IBGE.
+// O CNPJá filtra cidade só por address.municipality.in (código IBGE), não por nome.
+const ibgeCache = new Map<string, number | null>(); // chave: "UF|cidade normalizada"
+const normCity = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+
+async function resolveMunicipality(city: string, uf: string): Promise<number | null> {
+  const key = `${uf.toUpperCase()}|${normCity(city)}`;
+  if (ibgeCache.has(key)) return ibgeCache.get(key)!;
+  try {
+    const res = await fetch(
+      `https://servicodados.ibge.gov.br/api/v1/localidades/estados/${uf.toUpperCase()}/municipios`
+    );
+    if (!res.ok) throw new Error(`IBGE ${res.status}`);
+    const muns = (await res.json()) as any[];
+    const target = normCity(city);
+    const match = muns.find((m) => normCity(m?.nome || '') === target);
+    const code = match?.id ?? null;
+    ibgeCache.set(key, code);
+    return code;
+  } catch {
+    ibgeCache.set(key, null);
+    return null;
+  }
+}
+
 // Monta a URL de busca do CNPJá com os filtros do ICP.
-function buildUrl(icp: IcpFilters): string {
+function buildUrl(icp: IcpFilters, municipalityCode: number | null): string {
   const params = new URLSearchParams();
   params.set('limit', String(Math.min(API_MAX, 100)));
-  // Apenas ativas (status 2 = Ativa no CNPJá).
-  params.set('status.in', '2');
+  // Apenas ativas (status id 2 = Ativa no CNPJá).
+  params.set('status.id.in', '2');
   if (icp.state) params.set('address.state.in', icp.state.toUpperCase());
-  if (icp.city) params.set('address.city.in', icp.city);
-  if (icp.company_size?.length) params.set('company.size.acronym.in', icp.company_size.join(','));
-  const cnaes = icp.cnae?.length ? icp.cnae.map((c) => c.replace(/\D/g, '')) : segmentToCnae(icp.segment);
-  if (cnaes.length) params.set('mainActivity.in', cnaes.join(','));
+  if (municipalityCode) params.set('address.municipality.in', String(municipalityCode));
+  if (icp.company_size?.length) {
+    const ids = icp.company_size
+      .map((s) => SIZE_ACRONYM_ID[s.toUpperCase()])
+      .filter(Boolean);
+    if (ids.length) params.set('company.size.id.in', ids.join(','));
+  }
+  const cnaes = icp.cnae?.length ? fullCnaeIds(icp.cnae) : fullCnaeIds(segmentToCnae(icp.segment));
+  if (cnaes.length) params.set('mainActivity.id.in', cnaes.join(','));
   return `${API_URL}/office?${params.toString()}`;
 }
 
@@ -322,7 +368,9 @@ function mapRecord(r: any): NormalizedLead | null {
 
 export async function searchCompanies(icp: IcpFilters): Promise<NormalizedLead[]> {
   if (!API_TOKEN) throw new Error('CNPJ_API_TOKEN não configurado');
-  const url = buildUrl(icp);
+  const municipalityCode =
+    icp.city && icp.state ? await resolveMunicipality(icp.city, icp.state) : null;
+  const url = buildUrl(icp, municipalityCode);
   const res = await fetch(url, { headers: { Authorization: API_TOKEN } });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
